@@ -659,8 +659,10 @@ Please cite: {citation}
 
 
 def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: str = "results",
-                 zip_name: str = "normative_model_results.zip") -> str:
+                 zip_name: str | None = None) -> str:
     """Write the dashboard and README, zip everything and return the zip path."""
+    # Model and date in the name, so runs with different models don't overwrite each other
+    zip_name = zip_name or f"normative_results_{info.name}_{date.today().isoformat()}.zip"
     write_dashboard(dashboard_data(model, adapt, test, prep, info), os.path.join(out_dir, "dashboard.html"))
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as f:
         f.write(README.format(name=info.name, version=info.version, today=date.today().isoformat(),
@@ -673,7 +675,7 @@ def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: s
                     continue
                 p = os.path.join(root, n)
                 zf.write(p, os.path.relpath(p, out_dir))
-    say(f"Results saved: <b>{zip_name}</b> ({os.path.getsize(zip_name) / 1e6:.1f} MB)")
+    say(f"Results packed: {zip_name} ({os.path.getsize(zip_name) / 1e6:.1f} MB)")
     return zip_name
 
 
@@ -688,11 +690,23 @@ def show_dashboard(path: str, height: int = 980) -> None:
 
 
 def offer_download(zip_path: str) -> None:
-    """Ask the browser to save the zip."""
+    """Ask the browser to download the zip, and say where it usually ends up.
+
+    The browser, not Colab, decides whether a "Save as" window opens.
+    """
     from google.colab import files
     from IPython.display import HTML, display
 
     files.download(zip_path)
-    display(HTML("<div style='font:14px sans-serif;color:#5a5a5a;margin:6px 0'>"
-                 "No download? Click the folder icon on the left, then the three dots next to "
-                 f"<b>{html.escape(zip_path)}</b> &gt; Download.</div>"))
+    name = html.escape(zip_path)
+    display(HTML(
+        "<div style='font:15px/1.5 sans-serif;background:#fff3d1;border:1.5px solid #E69F00;"
+        "border-radius:8px;padding:12px 16px;max-width:820px;color:#222;margin:8px 0'>"
+        f"<b>Your results are downloading:</b> <code>{name}</code><br>"
+        "Find it in your <b>Downloads</b> folder (Windows, Mac and Linux), "
+        "or click the download icon at the top right of your browser.<br>"
+        "<span style='color:#5a5a5a'>Want to choose the folder yourself? "
+        "Turn on <i>Ask where to save each file</i> in your browser's download settings and run this cell again.<br>"
+        "No download? Click the folder icon on the left of this page, then the three dots next to "
+        f"<code>{name}</code> &gt; Download.</span></div>"
+    ))
