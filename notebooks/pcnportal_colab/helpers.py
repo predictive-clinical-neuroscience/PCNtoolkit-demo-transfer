@@ -709,7 +709,6 @@ def offer_download(zip_path: str) -> None:
     The browser, not Colab, decides whether a "Save as" window opens.
     """
     from google.colab import files
-    from IPython.display import HTML, display
 
     files.download(zip_path)
     say(f"Your results ({html.escape(zip_path)}) are downloaded to your computer. "
