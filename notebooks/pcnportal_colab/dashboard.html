@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Transfer results · PCNtoolkit</title>
+<style>
+/* Same look as the PCNtoolkit-demo-transfer web app (PCN Figure Style).
+   blue = transferred model, vermillion = your people, orange = focus. */
+:root {
+  --paper: #ffffff; --page: #f8f9fa; --panel: #ffffff; --card-line: #e3e3de; --shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  --ink: #222222; --ink-muted: #5a5a5a; --neutral: #4d4d4d; --rule: #8c8c8c;
+  --blue: #0072B2; --vermillion: #D55E00; --orange: #E69F00; --highlight: #fff3d1; --highlight-ink: #7a5200;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, "Liberation Sans", sans-serif;
+  --mono: Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: light;
+}
+body { margin: 0; }
+html, body { background: var(--page); color: var(--ink); }
+body {
+  font-family: var(--sans); font-size: 16px; line-height: 1.4;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 18px 28px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; flex-direction: column; gap: 4px; background: var(--paper); border-radius: 15px; box-shadow: var(--shadow); padding: 18px 22px; }
+h1 { font-size: 26px; font-weight: 700; margin: 0; text-wrap: balance; }
+.note { font-style: italic; color: var(--ink-muted); font-size: 14px; margin: 0; }
+.label { font-size: 12px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 8px; }
+.panel { background: var(--panel); border-radius: 15px; box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; }
+.card { background: var(--paper); border: 1px solid var(--card-line); border-radius: 8px; padding: 12px; min-width: 0; }
+.tasks { background: var(--highlight); border: 1.5px solid var(--orange); border-radius: 8px; padding: 12px 14px; color: var(--highlight-ink); }
+.tasks ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.tasks .label { color: var(--highlight-ink); }
+.grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--card-line); border-radius: 8px; overflow: hidden; background: var(--paper); }
+.seg button { font: 700 15px/1.2 var(--sans); padding: 10px 8px; border: 0; background: transparent; color: var(--ink-muted); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--card-line); }
+.seg button[aria-pressed="true"] { background: var(--blue); color: var(--paper); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+svg { display: block; width: 100%; height: auto; }
+svg text { font-family: var(--sans); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-muted); margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { width: auto; flex: none; }
+.toolbar { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 12px 16px; align-items: center; margin-bottom: 14px; }
+@media (max-width: 760px) { .toolbar { grid-template-columns: minmax(0, 1fr); } }
+.pick { display: flex; gap: 6px; align-items: center; min-width: 0; }
+select { font: 15px var(--sans); padding: 8px; border: 1px solid var(--card-line); border-radius: 8px; background: var(--paper); color: var(--ink); min-width: 0; }
+.pick select { flex: 1; }
+.btn { font: 700 15px/1 var(--sans); padding: 9px 12px; border-radius: 8px; border: 1px solid var(--card-line); background: var(--paper); color: var(--ink); cursor: pointer; }
+.small { font-size: 14px; color: var(--ink-muted); display: flex; align-items: center; gap: 6px; }
+.metric .name { font-size: 15px; font-weight: 700; margin: 0; }
+.metric .val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); margin: 2px 0; }
+.metric .val small { font-size: 13px; font-weight: 400; color: var(--ink-muted); margin-left: 6px; }
+.metric p { margin: 0; font-size: 13px; color: var(--ink-muted); }
+table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; }
+th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--card-line); }
+th:first-child, td:first-child { text-align: left; }
+th { font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink-muted); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.files { margin: 0; padding-left: 0; list-style: none; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
+.files code, .tasks code { font-family: var(--mono); font-size: 13px; }
+footer { font-size: 14px; color: var(--ink-muted); }
+footer a { color: var(--blue); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Your transferred normative model</h1>
+    <p class="note" id="sub"></p>
+  </header>
+
+  <section class="panel" aria-label="Centile chart">
+    <div class="toolbar">
+      <div class="pick">
+        <button class="btn" id="prev" aria-label="previous region">&#8249;</button>
+        <select id="region" aria-label="region"></select>
+        <button class="btn" id="next" aria-label="next region">&#8250;</button>
+      </div>
+      <label class="small">order <select id="order"><option value="name">A to Z</option><option value="mace">worst MACE first</option></select></label>
+      <label class="small" id="siteBox" hidden>site <select id="site"></select></label>
+      <div class="seg" role="group" aria-label="sex" id="sexSeg"></div>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="legend">
+          <span><svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="#0072B2" stroke-width="2.6"/></svg>median</span>
+          <span><svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="#0072B2" stroke-width="1.6"/></svg>25th and 75th centile</span>
+          <span><svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="#0072B2" stroke-width="1.6" stroke-dasharray="5 3"/></svg>5th and 95th</span>
+          <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="#fff" stroke="#D55E00" stroke-width="1.5"/></svg>adaptation</span>
+          <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="3.6" fill="#D55E00"/></svg>test</span>
+        </div>
+        <svg id="chart" viewBox="0 0 800 440" role="img"></svg>
+        <p class="note" id="chartNote"></p>
+      </div>
+      <div class="side">
+        <p class="label">fit checks <span style="text-transform:none;letter-spacing:0;font-weight:400">(on your adaptation people)</span></p>
+        <div class="card metric"><p class="name">MACE</p><p class="val" id="mMACE"></p><p>How far the centiles are off. 0 is perfect.</p></div>
+        <div class="card metric"><p class="name">Skewness of Z</p><p class="val" id="mSkewness"></p><p>0 is symmetric. Positive: a long tail of high values.</p></div>
+        <div class="card metric"><p class="name">Kurtosis of Z</p><p class="val" id="mKurtosis"></p><p>0 is normal. Positive: more extreme values than expected.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel tasks" id="notesBox" hidden>
+    <p class="label">good to know</p>
+    <ul id="notes"></ul>
+  </section>
+
+  <section class="panel">
+    <div class="cols">
+      <div>
+        <p class="label">your data</p>
+        <table id="counts"></table>
+      </div>
+      <div>
+        <p class="label">in your zip file</p>
+        <ul class="files">
+          <li><code>results/Z_test.csv</code> one Z-score per person and region</li>
+          <li><code>results/</code> also centiles and statistics, for test and adaptation people</li>
+          <li><code>model/</code> the transferred model, to load in PCNtoolkit</li>
+          <li><code>README.txt</code> what was run</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer id="foot"></footer>
+</div>
+<script id="data" type="application/json">__DASHBOARD_DATA__</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const NS = "http://www.w3.org/2000/svg";
+  const C = { blue: "#0072B2", verm: "#D55E00", muted: "#5a5a5a", rule: "#8c8c8c", grid: "#f0f0ee" };
+  const SEXNAME = { F: "female", M: "male", all: "all" };
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const el = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; };
+  const P = D.people, R = D.regions, cov = D.covariate;
+  const st = { r: 0, sex: D.sexes[0], site: D.sites[0], order: "name" };
+
+  // header and footer
+  const m = D.model;
+  $("sub").textContent = `${m.name} (version ${m.version})${m.training ? " · trained on " + m.training : ""} · PCNtoolkit ${D.ptk} · ${D.date}`;
+  $("foot").innerHTML = `Model information: <a href="${esc(m.url)}">SURFdrive</a> · Questions: <a href="https://neurostars.org/tag/pcntoolkit">NeuroStars</a> · <a href="https://pcntoolkit.readthedocs.io">PCNtoolkit docs</a>`;
+
+  // region list, in name or MACE order
+  const order = () => {
+    const idx = R.map((_, i) => i);
+    if (st.order === "mace") idx.sort((a, b) => (D.metrics.MACE[b] ?? -1) - (D.metrics.MACE[a] ?? -1));
+    else idx.sort((a, b) => R[a].localeCompare(R[b]));
+    return idx;
+  };
+  function fillRegions() {
+    $("region").innerHTML = order().map(i => `<option value="${i}">${esc(R[i])}</option>`).join("");
+    $("region").value = String(st.r);
+  }
+  const step = d => { const o = order(), k = o.indexOf(st.r); st.r = o[(k + d + o.length) % o.length]; $("region").value = String(st.r); render(); };
+
+  // sex buttons, site picker
+  $("sexSeg").innerHTML = D.sexes.map(s => `<button data-sex="${esc(s)}">${SEXNAME[s] || esc(s)}</button>`).join("");
+  $("sexSeg").querySelectorAll("button").forEach(b => b.addEventListener("click", () => { st.sex = b.dataset.sex; render(); }));
+  if (D.sites.length > 1) { $("siteBox").hidden = false; $("site").innerHTML = D.sites.map(s => `<option>${esc(s)}</option>`).join(""); }
+
+  // notes and counts
+  if (D.notes.length) { $("notesBox").hidden = false; $("notes").innerHTML = D.notes.map(n => `<li>${n}</li>`).join(""); }
+  const n = (site, set, sex) => D.counts.filter(c => c.site === site && c.set === set && (sex === undefined || c.sex === sex)).reduce((a, c) => a + c.n, 0);
+  const sexCols = D.sexes.length > 1 ? D.sexes : [];
+  const head = ["site", ...["adaptation", "test"].flatMap(s => sexCols.length ? sexCols.map(x => `${s} ${SEXNAME[x] || x}`) : [s])];
+  const rows = D.sites.map(site => [site, ...[0, 1].flatMap(set => sexCols.length ? sexCols.map(x => n(site, set, x)) : [n(site, set)])]);
+  $("counts").innerHTML = `<tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` + rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")
+    + `<tr><td>regions</td><td colspan="${head.length - 1}">${R.length} of the model's ${D.n_model_regions}</td></tr>`;
+
+  const fmt = v => v === null || v === undefined ? "–" : (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+  const nice = (lo, hi, n) => { const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+    const s = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p, t = []; for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9 * s; v += s) t.push(+v.toPrecision(12)); return t; };
+
+  function render() {
+    $("sexSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sex === st.sex));
+    for (const k of ["MACE", "Skewness", "Kurtosis"]) {
+      const v = D.metrics[k][st.r];
+      $("m" + k).textContent = v === null ? "–" : v.toFixed(k === "MACE" ? 3 : 2);
+    }
+    const cur = D.curves[`${st.site}|${st.sex}`]; if (!cur) return;
+    const c = cur.c[st.r], ages = cur.age;
+    const pts = [];
+    for (let i = 0; i < P.id.length; i++) if (P.sex[i] === st.sex && P.site[i] === st.site && P.y[st.r][i] !== null) pts.push(i);
+    const yv = [...c.flat(), ...pts.map(i => P.y[st.r][i])].filter(v => v !== null);
+    let Y0 = Math.min(...yv), Y1 = Math.max(...yv); const pad = 0.06 * (Y1 - Y0 || 1); Y0 -= pad; Y1 += pad;
+    const A0 = ages[0], A1 = ages[ages.length - 1];
+    const W = 800, H = 440, L = 70, Rr = 14, T = 12, B = 46;
+    const X = a => L + (a - A0) / (A1 - A0 || 1) * (W - L - Rr), Y = v => T + (Y1 - v) / (Y1 - Y0) * (H - T - B);
+    const svg = $("chart"); svg.textContent = "";
+    const cp = el("clipPath", { id: "plot" }, el("defs", {}, svg)); el("rect", { x: L, y: T, width: W - L - Rr, height: H - T - B }, cp);
+    for (const v of nice(Y0, Y1, 6)) {
+      el("line", { x1: L, x2: W - Rr, y1: Y(v), y2: Y(v), stroke: C.grid }, svg);
+      el("text", { x: L - 8, y: Y(v) + 4, "text-anchor": "end", "font-size": 13, fill: C.muted }, svg).textContent = +v.toPrecision(6);
+    }
+    for (const a of nice(A0, A1, 8)) {
+      el("line", { x1: X(a), x2: X(a), y1: H - B, y2: H - B + 5, stroke: C.rule }, svg);
+      el("text", { x: X(a), y: H - B + 20, "text-anchor": "middle", "font-size": 13, fill: C.muted }, svg).textContent = a;
+    }
+    el("path", { d: `M${L} ${T}V${H - B}H${W - Rr}`, fill: "none", stroke: C.rule, "stroke-width": 1.2 }, svg);
+    el("text", { x: (L + W - Rr) / 2, y: H - 6, "text-anchor": "middle", "font-size": 14, fill: C.muted, "font-style": "italic" }, svg).textContent = cov;
+    el("text", { x: 16, y: (T + H - B) / 2, "text-anchor": "middle", "font-size": 14, fill: C.muted, "font-style": "italic", transform: `rotate(-90 16 ${(T + H - B) / 2})` }, svg).textContent = R[st.r];
+    const CQ = [0.05, 0.25, 0.5, 0.75, 0.95];
+    c.forEach((row, k) => { let d = ""; row.forEach((v, i) => { if (v !== null) d += (d ? "L" : "M") + X(ages[i]).toFixed(1) + " " + Y(v).toFixed(1); });
+      el("path", { d, fill: "none", stroke: C.blue, "clip-path": "url(#plot)", "stroke-width": CQ[k] === 0.5 ? 2.8 : 1.7, "stroke-dasharray": (CQ[k] === 0.05 || CQ[k] === 0.95) ? "5 3" : "none" }, svg); });
+    // test people first, so the adaptation rings stay visible on top
+    for (const set of [1, 0]) for (const i of pts) {
+      if (P.set[i] !== set) continue;
+      const at = set ? { r: 3.8, fill: C.verm, opacity: 0.8 } : { r: 5, fill: "#fff", stroke: C.verm, "stroke-width": 1.8 };
+      const dot = el("circle", { cx: X(P.age[i]).toFixed(1), cy: Y(P.y[st.r][i]).toFixed(1), ...at }, svg);
+      el("title", {}, dot).textContent = `${P.id[i]} (${set ? "test" : "adaptation"})\n${cov} ${P.age[i]} · value ${P.y[st.r][i]} · Z ${fmt(P.z[st.r][i])}`;
+    }
+    svg.setAttribute("aria-label", `Centiles of ${R[st.r]} by ${cov}, ${SEXNAME[st.sex] || st.sex}, site ${st.site}`);
+    const nT = pts.filter(i => P.set[i] === 1).length, nA = pts.length - nT;
+    $("chartNote").textContent = `${SEXNAME[st.sex] || st.sex}${D.sites.length > 1 ? ", site " + st.site : ""}: ${nA} adaptation and ${nT} test people. Hover a dot for its Z-score.`;
+  }
+
+  $("region").addEventListener("change", () => { st.r = +$("region").value; render(); });
+  $("order").addEventListener("change", () => { st.order = $("order").value; fillRegions(); });
+  $("prev").addEventListener("click", () => step(-1));
+  $("next").addEventListener("click", () => step(1));
+  $("site").addEventListener("change", () => { st.site = $("site").value; render(); });
+  document.addEventListener("keydown", e => { if (e.target.tagName === "SELECT") return;
+    if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); });
+  fillRegions(); render();
+})();
+</script>
+</body>
+</html>
