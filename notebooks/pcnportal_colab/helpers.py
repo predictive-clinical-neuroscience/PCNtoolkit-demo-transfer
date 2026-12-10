@@ -29,6 +29,9 @@ import requests
 SURFDRIVE = "https://surfdrive.surf.nl/public.php/webdav/models/"
 SHARE_TOKEN = "NbqsLSa9zRrea7i"
 SHARE_URL = "https://surfdrive.surf.nl/s/NbqsLSa9zRrea7i?dir=/models"
+PAPER_TITLE = "Protocol Update: The Normative Modelling Paradigm for Computational Psychiatry"
+PAPER_URL = "https://www.biorxiv.org/content/10.64898/2026.02.17.706268.full"
+CITATION = f"de Boer et al. (2026). {PAPER_TITLE}. bioRxiv. https://doi.org/10.64898/2026.02.17.706268"
 
 # Dropdown label -> model folder on SURFdrive. Only ROI models: voxel-wise ones do not fit in Colab.
 MODELS = {
@@ -591,6 +594,7 @@ def dashboard_data(model, adapt, test, prep: Prepared, info: ModelInfo) -> dict:
             "ages": _readme_field(info.readme, "Age range"),
             "url": SHARE_URL,
         },
+        "paper": {"title": PAPER_TITLE, "url": PAPER_URL},
         "date": date.today().isoformat(),
         "ptk": version("pcntoolkit"),
         "covariate": cov,
@@ -649,6 +653,8 @@ Use the transferred model in Python (pip install pcntoolkit), from the unzipped 
 
 Model information: {url}
 Questions: https://neurostars.org/tag/pcntoolkit
+PCNtoolkit docs: https://pcntoolkit.readthedocs.io/
+Please cite: {citation}
 """
 
 
@@ -659,7 +665,7 @@ def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: s
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as f:
         f.write(README.format(name=info.name, version=info.version, today=date.today().isoformat(),
                               ptk=version("pcntoolkit"), n_adapt=len(prep.adapt), n_test=len(prep.test),
-                              n_regions=len(prep.regions), url=SHARE_URL))
+                              n_regions=len(prep.regions), url=SHARE_URL, citation=CITATION))
     with zipfile.ZipFile(zip_name, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for root, _, names in os.walk(out_dir):
             for n in sorted(names):

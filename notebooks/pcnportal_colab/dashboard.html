@@ -149,7 +149,8 @@ footer a { color: var(--blue); }
   // header and footer
   const m = D.model;
   $("sub").textContent = `${m.name} (version ${m.version})${m.training ? " · trained on " + m.training : ""} · PCNtoolkit ${D.ptk} · ${D.date}`;
-  $("foot").innerHTML = `Model information: <a href="${esc(m.url)}">SURFdrive</a> · Questions: <a href="https://neurostars.org/tag/pcntoolkit">NeuroStars</a> · <a href="https://pcntoolkit.readthedocs.io">PCNtoolkit docs</a>`;
+  $("foot").innerHTML = `Model information: <a href="${esc(m.url)}">SURFdrive</a> · Questions: <a href="https://neurostars.org/tag/pcntoolkit">NeuroStars</a> · <a href="https://pcntoolkit.readthedocs.io/">PCNtoolkit docs</a>`
+    + `<br>Please cite: de Boer et al. (2026). <a href="${esc(D.paper.url)}">${esc(D.paper.title)}</a>. <i>bioRxiv</i>.`;
 
   // region list, in name or MACE order
   const order = () => {
