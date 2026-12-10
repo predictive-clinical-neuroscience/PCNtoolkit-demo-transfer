@@ -223,7 +223,7 @@ footer a { color: var(--blue); }
     }
     svg.setAttribute("aria-label", `Centiles of ${R[st.r]} by ${cov}, ${SEXNAME[st.sex] || st.sex}, site ${st.site}`);
     const nT = pts.filter(i => P.set[i] === 1).length, nA = pts.length - nT;
-    $("chartNote").textContent = `${SEXNAME[st.sex] || st.sex}${D.sites.length > 1 ? ", site " + st.site : ""}: ${nA} adaptation and ${nT} test people. Hover a dot for its Z-score.`;
+    $("chartNote").textContent = `${SEXNAME[st.sex] || st.sex}${D.sites.length > 1 ? ", site " + st.site : ""}: ${nA} adaptation and ${nT} test people.`;
   }
 
   $("region").addEventListener("change", () => { st.r = +$("region").value; render(); });
