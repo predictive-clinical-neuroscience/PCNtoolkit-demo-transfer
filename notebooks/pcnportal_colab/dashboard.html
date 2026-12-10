@@ -61,10 +61,7 @@ table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabula
 th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--card-line); }
 th:first-child, td:first-child { text-align: left; }
 th { font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink-muted); }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-@media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
-.files { margin: 0; padding-left: 0; list-style: none; font-size: 14px; display: flex; flex-direction: column; gap: 6px; }
-.files code, .tasks code { font-family: var(--mono); font-size: 13px; }
+.tasks code { font-family: var(--mono); font-size: 13px; }
 footer { font-size: 14px; color: var(--ink-muted); }
 footer a { color: var(--blue); }
 </style>
@@ -114,21 +111,9 @@ footer a { color: var(--blue); }
   </section>
 
   <section class="panel">
-    <div class="cols">
-      <div>
-        <p class="label">your data</p>
-        <table id="counts"></table>
-      </div>
-      <div>
-        <p class="label">in your zip file</p>
-        <ul class="files">
-          <li><code>results/Z_test.csv</code> one Z-score per person and region</li>
-          <li><code>results/</code> also centiles and statistics, for test and adaptation people</li>
-          <li><code>model/</code> the transferred model, to load in PCNtoolkit</li>
-          <li><code>README.txt</code> what was run</li>
-        </ul>
-      </div>
-    </div>
+    <p class="label">your data</p>
+    <table id="counts"></table>
+    <p class="note" id="regionNote" style="margin-top:10px"></p>
   </section>
 
   <footer id="foot"></footer>
@@ -176,8 +161,10 @@ footer a { color: var(--blue); }
   const sexCols = D.sexes.length > 1 ? D.sexes : [];
   const head = ["site", ...["adaptation", "test"].flatMap(s => sexCols.length ? sexCols.map(x => `${s} ${SEXNAME[x] || x}`) : [s])];
   const rows = D.sites.map(site => [site, ...[0, 1].flatMap(set => sexCols.length ? sexCols.map(x => n(site, set, x)) : [n(site, set)])]);
-  $("counts").innerHTML = `<tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` + rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")
-    + `<tr><td>regions</td><td colspan="${head.length - 1}">${R.length} of the model's ${D.n_model_regions}</td></tr>`;
+  $("counts").innerHTML = `<tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr>` + rows.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join("")}</tr>`).join("");
+  $("regionNote").textContent = R.length === D.n_model_regions
+    ? `Your files have all ${R.length} regions of the pretrained model (${m.name}), so every region got Z-scores.`
+    : `Your files have ${R.length} of the ${D.n_model_regions} regions of the pretrained model (${m.name}). Only these ${R.length} got Z-scores; the others were not in both of your files or had different column names.`;
 
   const fmt = v => v === null || v === undefined ? "–" : (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
   const nice = (lo, hi, n) => { const raw = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;

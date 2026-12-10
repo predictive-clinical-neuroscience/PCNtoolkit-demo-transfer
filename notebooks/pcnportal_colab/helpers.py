@@ -408,9 +408,6 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
     only_one = sorted(set(in_adapt) ^ set(in_test))
     if only_one:
         notes.append(f"{len(only_one)} region(s) are in only one of your files and were left out: {_names(only_one)}.")
-    if len(regions) < len(model_regions):
-        notes.append(f"{len(regions)} of the model's {len(model_regions)} regions are in your data; "
-                     "only those were transferred.")
 
     for kind, df in (("adaptation", adapt), ("test", test)):
         vals = df[regions].apply(pd.to_numeric, errors="coerce")
