@@ -29,13 +29,9 @@ h1 { font-size: 26px; font-weight: 700; margin: 0; text-wrap: balance; }
 .note { font-style: italic; color: var(--ink-muted); font-size: 14px; margin: 0; }
 .label { font-size: 12px; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; color: var(--ink-muted); margin: 0 0 8px; }
 .panel { background: var(--panel); border-radius: 15px; box-shadow: var(--shadow); padding: 20px 22px; min-width: 0; }
-.card { background: var(--paper); border: 1px solid var(--card-line); border-radius: 8px; padding: 12px; min-width: 0; }
 .tasks { background: var(--highlight); border: 1.5px solid var(--orange); border-radius: 8px; padding: 12px 14px; color: var(--highlight-ink); }
 .tasks ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 .tasks .label { color: var(--highlight-ink); }
-.grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
-.side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--card-line); border-radius: 8px; overflow: hidden; background: var(--paper); }
 .seg button { font: 700 15px/1.2 var(--sans); padding: 10px 8px; border: 0; background: transparent; color: var(--ink-muted); cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--card-line); }
@@ -46,17 +42,13 @@ svg text { font-family: var(--sans); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-muted); margin: 0 0 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend svg { width: auto; flex: none; }
-.toolbar { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 12px 16px; align-items: center; margin-bottom: 14px; }
+.toolbar { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, auto); gap: 12px 16px; align-items: center; margin-bottom: 14px; }
 @media (max-width: 760px) { .toolbar { grid-template-columns: minmax(0, 1fr); } }
 .pick { display: flex; gap: 6px; align-items: center; min-width: 0; }
 select { font: 15px var(--sans); padding: 8px; border: 1px solid var(--card-line); border-radius: 8px; background: var(--paper); color: var(--ink); min-width: 0; }
 .pick select { flex: 1; }
 .btn { font: 700 15px/1 var(--sans); padding: 9px 12px; border-radius: 8px; border: 1px solid var(--card-line); background: var(--paper); color: var(--ink); cursor: pointer; }
 .small { font-size: 14px; color: var(--ink-muted); display: flex; align-items: center; gap: 6px; }
-.metric .name { font-size: 15px; font-weight: 700; margin: 0; }
-.metric .val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); margin: 2px 0; }
-.metric .val small { font-size: 13px; font-weight: 400; color: var(--ink-muted); margin-left: 6px; }
-.metric p { margin: 0; font-size: 13px; color: var(--ink-muted); }
 table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; width: 100%; }
 th, td { text-align: right; padding: 5px 10px; border-bottom: 1px solid var(--card-line); }
 th:first-child, td:first-child { text-align: left; }
@@ -80,12 +72,9 @@ footer a { color: var(--blue); }
         <select id="region" aria-label="region"></select>
         <button class="btn" id="next" aria-label="next region">&#8250;</button>
       </div>
-      <label class="small">order <select id="order"><option value="name">A to Z</option><option value="mace">worst MACE first</option></select></label>
       <label class="small" id="siteBox" hidden>site <select id="site"></select></label>
       <div class="seg" role="group" aria-label="sex" id="sexSeg"></div>
     </div>
-    <div class="grid">
-      <div>
         <div class="legend">
           <span><svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="#0072B2" stroke-width="2.6"/></svg>median</span>
           <span><svg width="26" height="10" aria-hidden="true"><line x1="0" y1="5" x2="26" y2="5" stroke="#0072B2" stroke-width="1.6"/></svg>25th and 75th centile</span>
@@ -95,14 +84,6 @@ footer a { color: var(--blue); }
         </div>
         <svg id="chart" viewBox="0 0 800 440" role="img"></svg>
         <p class="note" id="chartNote"></p>
-      </div>
-      <div class="side">
-        <p class="label">fit checks <span style="text-transform:none;letter-spacing:0;font-weight:400">(on your adaptation people)</span></p>
-        <div class="card metric"><p class="name">MACE</p><p class="val" id="mMACE"></p><p>How far the centiles are off. 0 is perfect.</p></div>
-        <div class="card metric"><p class="name">Skewness of Z</p><p class="val" id="mSkewness"></p><p>0 is symmetric. Positive: a long tail of high values.</p></div>
-        <div class="card metric"><p class="name">Kurtosis of Z</p><p class="val" id="mKurtosis"></p><p>0 is normal. Positive: more extreme values than expected.</p></div>
-      </div>
-    </div>
   </section>
 
   <section class="panel tasks" id="notesBox" hidden>
@@ -129,7 +110,7 @@ footer a { color: var(--blue); }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const el = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (parent) parent.appendChild(e); return e; };
   const P = D.people, R = D.regions, cov = D.covariate;
-  const st = { r: 0, sex: D.sexes[0], site: D.sites[0], order: "name" };
+  const st = { r: 0, sex: D.sexes[0], site: D.sites[0] };
 
   // header and footer
   const m = D.model;
@@ -137,18 +118,11 @@ footer a { color: var(--blue); }
   $("foot").innerHTML = `Model information: <a href="${esc(m.url)}">SURFdrive</a> · Questions: <a href="https://neurostars.org/tag/pcntoolkit">NeuroStars</a> · <a href="https://pcntoolkit.readthedocs.io/">PCNtoolkit docs</a>`
     + `<br>Please cite: de Boer et al. (2026). <a href="${esc(D.paper.url)}">${esc(D.paper.title)}</a>. <i>bioRxiv</i>.`;
 
-  // region list, in name or MACE order
-  const order = () => {
-    const idx = R.map((_, i) => i);
-    if (st.order === "mace") idx.sort((a, b) => (D.metrics.MACE[b] ?? -1) - (D.metrics.MACE[a] ?? -1));
-    else idx.sort((a, b) => R[a].localeCompare(R[b]));
-    return idx;
-  };
-  function fillRegions() {
-    $("region").innerHTML = order().map(i => `<option value="${i}">${esc(R[i])}</option>`).join("");
-    $("region").value = String(st.r);
-  }
-  const step = d => { const o = order(), k = o.indexOf(st.r); st.r = o[(k + d + o.length) % o.length]; $("region").value = String(st.r); render(); };
+  // region list, in the order Python sorted them
+  const ORDER = R.map((_, i) => i);
+  $("region").innerHTML = ORDER.map(i => `<option value="${i}">${esc(R[i])}</option>`).join("");
+  st.r = ORDER[0];
+  const step = d => { const o = ORDER, k = o.indexOf(st.r); st.r = o[(k + d + o.length) % o.length]; $("region").value = String(st.r); render(); };
 
   // sex buttons, site picker
   $("sexSeg").innerHTML = D.sexes.map(s => `<button data-sex="${esc(s)}">${SEXNAME[s] || esc(s)}</button>`).join("");
@@ -172,10 +146,6 @@ footer a { color: var(--blue); }
 
   function render() {
     $("sexSeg").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sex === st.sex));
-    for (const k of ["MACE", "Skewness", "Kurtosis"]) {
-      const v = D.metrics[k][st.r];
-      $("m" + k).textContent = v === null ? "–" : v.toFixed(k === "MACE" ? 3 : 2);
-    }
     const cur = D.curves[`${st.site}|${st.sex}`]; if (!cur) return;
     const c = cur.c[st.r], ages = cur.age;
     const pts = [];
@@ -214,13 +184,12 @@ footer a { color: var(--blue); }
   }
 
   $("region").addEventListener("change", () => { st.r = +$("region").value; render(); });
-  $("order").addEventListener("change", () => { st.order = $("order").value; fillRegions(); });
   $("prev").addEventListener("click", () => step(-1));
   $("next").addEventListener("click", () => step(1));
   $("site").addEventListener("change", () => { st.site = $("site").value; render(); });
   document.addEventListener("keydown", e => { if (e.target.tagName === "SELECT") return;
     if (e.key === "ArrowRight") step(1); if (e.key === "ArrowLeft") step(-1); });
-  fillRegions(); render();
+  render();
 })();
 </script>
 </body>

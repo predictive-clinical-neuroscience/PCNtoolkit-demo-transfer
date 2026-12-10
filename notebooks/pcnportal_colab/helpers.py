@@ -577,7 +577,6 @@ def _readme_field(readme: str, key: str) -> str:
 
 def dashboard_data(model, adapt, test, prep: Prepared, info: ModelInfo) -> dict:
     """Everything the dashboard draws, as plain JSON-able values."""
-    stats = adapt.statistics.sel(response_vars=prep.regions)
     people = pd.concat([prep.adapt.assign(set=0), prep.test.assign(set=1)], ignore_index=True)
     z = np.concatenate([adapt.Z.sel(response_vars=prep.regions).values,
                         test.Z.sel(response_vars=prep.regions).values])
@@ -599,7 +598,6 @@ def dashboard_data(model, adapt, test, prep: Prepared, info: ModelInfo) -> dict:
         "n_model_regions": len(info.regions),
         "sites": sorted(people["site"].unique()) if "site" in people else ["all"],
         "sexes": sorted(model.unique_batch_effects.get("sex", ["all"])),
-        "metrics": {s: _round(stats.sel(statistic=s).values, 4) for s in ("MACE", "Skewness", "Kurtosis")},
         "curves": _centile_curves(model, prep),
         "people": {
             "id": people["sub_id"].tolist(),
@@ -634,10 +632,10 @@ Adaptation people:   {n_adapt}
 Test people:         {n_test}
 Regions:             {n_regions}
 
-dashboard.html            Open in a browser: centile plots and fit checks per region.
+dashboard.html            Open in a browser: centile plots per region.
 results/Z_test.csv        Main result: one Z-score per person (row) and region (column).
 results/                  All results for the test (_test) and adaptation (_adapt) people:
-                          Z-scores, centiles, and statistics (MACE, skewness, kurtosis, ...).
+                          Z-scores, centiles and log-probabilities.
 model/                    The transferred model.
 plots/                    PNG centile and Q-Q plots (only if you ticked that box).
 
@@ -668,7 +666,8 @@ def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: s
     with zipfile.ZipFile(zip_name, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for root, _, names in os.walk(out_dir):
             for n in sorted(names):
-                if n.endswith(".lock"):  # PCNtoolkit's file locks
+                # Skip PCNtoolkit's file locks; fit statistics are left out for now
+                if n.endswith(".lock") or n.startswith("statistics_"):
                     continue
                 p = os.path.join(root, n)
                 zf.write(p, os.path.relpath(p, out_dir))
