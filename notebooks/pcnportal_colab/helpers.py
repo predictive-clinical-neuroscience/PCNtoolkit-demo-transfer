@@ -7,6 +7,7 @@ download_model -> ask_for_csv (x2) -> prepare_data -> transfer -> save_results.
 from __future__ import annotations
 
 import contextlib
+import functools
 import html
 import io
 import json
@@ -51,6 +52,7 @@ N_GRID = 60
 SUBJECT_ID_COLUMNS = ("sub_id", "subject_id", "participant_id", "subject", "id")
 MIN_ADAPT_PER_SITE = 2  # BLR transfer needs a spread, so at least 2 people per site
 FEW_ADAPT_PER_SITE = 10
+UNIT_RATIO = 10  # a region median this many times off the training mean (and > 5 SD away) means wrong units
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -105,10 +107,35 @@ class ModelInfo:
         with open(os.path.join(self.path, "model", "normative_model.json"), encoding="utf-8") as f:
             return json.load(f)
 
+    @functools.cached_property
+    def _region_info(self) -> dict[str, dict]:
+        """Region -> {"fitted": bool, "mean": float, "sd": float} (mean/sd of the training data)."""
+        root = os.path.join(self.path, "model")
+        out = {}
+        for d in sorted(os.listdir(root)):
+            f = os.path.join(root, d, "regression_model.json")
+            if os.path.isfile(f):
+                with open(f, encoding="utf-8") as fh:
+                    j = json.load(fh)
+                scaler = j.get("outscaler") or {}
+                out[d] = {"fitted": j.get("model", {}).get("is_fitted", True),
+                          "mean": scaler.get("m"), "sd": scaler.get("s")}
+        return out
+
     @property
     def regions(self) -> list[str]:
-        root = os.path.join(self.path, "model")
-        return sorted(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+        """Regions the model can transfer."""
+        return [r for r, i in self._region_info.items() if i["fitted"]]
+
+    @property
+    def unfitted(self) -> list[str]:
+        """Regions in the model folder whose pretrained fit failed; they cannot be used."""
+        return [r for r, i in self._region_info.items() if not i["fitted"]]
+
+    def training_scale(self, region: str) -> tuple[float | None, float | None]:
+        """Mean and SD of a region in the training data, in the model's units."""
+        i = self._region_info.get(region, {})
+        return i.get("mean"), i.get("sd")
 
 
 @dataclass
@@ -342,6 +369,11 @@ def _names(names: list[str], limit: int = 5) -> str:
     return shown + (f" and {len(names) - limit} more" if len(names) > limit else "")
 
 
+def _num(x: float) -> str:
+    """A readable number: 1,550 or 2.91 or 0.454."""
+    return f"{x:,.0f}" if abs(x) >= 1000 else f"{x:.3g}"
+
+
 def _to_sex(v: Any) -> str | None:
     s = str(v).strip().lower()
     if s in ("0", "0.0", "f", "female", "woman", "w"):
@@ -459,6 +491,9 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
     only_one = sorted(set(in_adapt) ^ set(in_test))
     if only_one:
         notes.append(f"{len(only_one)} region(s) are in only one of your files and were left out: {_names(only_one)}.")
+    no_fit = [r for r in info.unfitted if r in adapt.columns or r in test.columns]
+    if no_fit:
+        notes.append(f"The pretrained model has no fit for {_names(no_fit)}, so we left it out.")
 
     for kind, df in (("adaptation", adapt), ("test", test)):
         vals = df[regions].apply(pd.to_numeric, errors="coerce")
@@ -471,6 +506,36 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
             problems.append(f"Your {kind} file has empty cells in {_names(empty_cols)} "
                             f"(row(s) {_rows(rows)}). Fill them in or remove those rows.")
         df[regions] = vals
+
+    # Units: each region's median should be near the model's training data, not 10x or 1000x off
+    for kind, df in (("adaptation", adapt), ("test", test)):
+        off = []
+        for r in regions:
+            mean, sd = info.training_scale(r)
+            med = df[r].median()
+            if mean and sd and mean > 0 and med > 0:
+                ratio = med / mean
+                if (ratio > UNIT_RATIO or ratio < 1 / UNIT_RATIO) and abs(med - mean) > 5 * sd:
+                    off.append((r, med, mean))
+        if off:
+            r0, med0, mean0 = off[0]
+            factor = 10 ** round(abs(np.median([np.log10(m / mu) for _, m, mu in off])))
+            way = "smaller" if med0 < mean0 else "larger"
+            hints = {"smaller": {1000: "cm³ instead of mm³", 100: "cm² instead of mm²", 10: "cm instead of mm"},
+                     "larger": {100: "% instead of a 0–1 scale"}}
+            hint = hints[way].get(factor)
+            hint = f" (for example {hint})" if hint else ""
+            problems.append(
+                f"In your {kind} file, {len(off)} region(s) have values about {factor:,}× {way} than the model "
+                f"expects: {_names([r for r, _, _ in off])}. For example <code>{html.escape(r0)}</code>: your median "
+                f"is {_num(med0)}, the model's training data average {_num(mean0)}. Please check the units{hint}.")
+
+    # Same person in both files: the model learned from them, so their test Z-scores look too good
+    if recipe["adaptation"]["id_column"] and recipe["test"]["id_column"]:
+        both = sorted(set(adapt["sub_id"]) & set(test["sub_id"]))
+        if both:
+            notes.append(f"{len(both)} people are in both files: {_names(both)}. The model learned from them, "
+                         "so their test Z-scores are too close to 0. Usually the test file has only other people.")
 
     # Sites: transfer learns each site from its adaptation people
     if "site" in batch_effects and "site" in adapt.columns and "site" in test.columns:
