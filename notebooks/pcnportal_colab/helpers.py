@@ -711,5 +711,5 @@ def offer_download(zip_path: str) -> None:
     from google.colab import files
 
     files.download(zip_path)
-    say(f"Your results ({html.escape(zip_path)}) are downloaded to your computer. "
+    say(f"Your results ({html.escape(zip_path)}) are downloaded automatically to your computer.<br>"
         "No download? Click the folder icon on the left of Colab and download it from there.")
