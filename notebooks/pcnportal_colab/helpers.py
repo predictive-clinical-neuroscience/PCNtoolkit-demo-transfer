@@ -712,11 +712,5 @@ def offer_download(zip_path: str) -> None:
     from IPython.display import HTML, display
 
     files.download(zip_path)
-    name = html.escape(zip_path)
-    display(HTML(
-        "<div style='font:15px/1.5 sans-serif;background:#fff3d1;border:1.5px solid #E69F00;"
-        "border-radius:8px;padding:12px 16px;max-width:820px;color:#222;margin:8px 0'>"
-        f"<b>Check your Downloads folder:</b> <code>{name}</code> should be there.<br>"
-        "<span style='color:#5a5a5a'>No download? Click the folder icon on the left, then the three dots next to "
-        f"<code>{name}</code> &gt; Download.</span></div>"
-    ))
+    say(f"Your results ({html.escape(zip_path)}) are downloaded to your computer. "
+        "No download? Click the folder icon on the left of Colab and download it from there.")
