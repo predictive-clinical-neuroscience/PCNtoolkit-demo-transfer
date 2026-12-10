@@ -715,11 +715,7 @@ def offer_download(zip_path: str) -> None:
     display(HTML(
         "<div style='font:15px/1.5 sans-serif;background:#fff3d1;border:1.5px solid #E69F00;"
         "border-radius:8px;padding:12px 16px;max-width:820px;color:#222;margin:8px 0'>"
-        f"<b>Your results are downloading:</b> <code>{name}</code><br>"
-        "Find it in your <b>Downloads</b> folder (Windows, Mac and Linux), "
-        "or click the download icon at the top right of your browser.<br>"
-        "<span style='color:#5a5a5a'>Want to choose the folder yourself? "
-        "Turn on <i>Ask where to save each file</i> in your browser's download settings and run this cell again.<br>"
-        "No download? Click the folder icon on the left of this page, then the three dots next to "
+        f"<b>Check your Downloads folder:</b> <code>{name}</code> should be there.<br>"
+        "<span style='color:#5a5a5a'>No download? Click the folder icon on the left, then the three dots next to "
         f"<code>{name}</code> &gt; Download.</span></div>"
     ))
