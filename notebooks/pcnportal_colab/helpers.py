@@ -42,6 +42,10 @@ MODELS = {
     "Fractional anisotropy (DWI), JHU atlas": "dwi/fa/meas-fa_atlas-JHU_alg-BLRw",
     "Functional connectivity (fMRI), Yeo 17 networks": "func/fc/meas-fc_atlas-Yeo17_alg-BLRw",
 }
+# Example data: 85 ICBM people (FCON 1000), with Destrieux thickness and aseg volumes only
+EXAMPLE_MODELS = ("Cortical thickness, Destrieux atlas", "Subcortical volume, aseg")
+EXAMPLE_FILES = ("icbm_adaptation.csv", "icbm_test.csv")
+EXAMPLE_NOTE = "This is example data (85 people from ICBM, FCON 1000), not your own data."
 CENTILES = [0.05, 0.25, 0.5, 0.75, 0.95]
 N_GRID = 60
 SUBJECT_ID_COLUMNS = ("sub_id", "subject_id", "participant_id", "subject", "id")
@@ -121,6 +125,8 @@ class Prepared:
         Taken from the model.
     notes : list[str]
         Things we fixed or that the user should know; they go in the dashboard.
+    recipe : dict
+        How each file was read and cleaned, per file kind; used to write reproduce.py.
     """
 
     adapt: pd.DataFrame
@@ -129,6 +135,7 @@ class Prepared:
     covariates: list[str]
     batch_effects: list[str]
     notes: list[str] = field(default_factory=list)
+    recipe: dict = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- display
@@ -240,17 +247,22 @@ def read_csv_bytes(content: bytes, filename: str) -> pd.DataFrame:
     if filename.lower().endswith((".xlsx", ".xls")):
         raise DataProblem([f"<b>{html.escape(filename)}</b> is an Excel file. "
                            "In Excel choose File > Save As > CSV, and upload that file."])
+    encoding = "utf-8-sig"
     try:
-        text = content.decode("utf-8-sig")
+        text = content.decode(encoding)
     except UnicodeDecodeError:
-        text = content.decode("latin-1")
+        encoding = "latin-1"
+        text = content.decode(encoding)
     first = text.splitlines()[0] if text else ""
     sep = max([",", ";", "\t"], key=first.count)
+    decimal = "," if sep == ";" else "."
     try:
-        df = pd.read_csv(io.StringIO(text), sep=sep, decimal="," if sep == ";" else ".")
+        df = pd.read_csv(io.StringIO(text), sep=sep, decimal=decimal)
     except Exception:
         raise DataProblem([f"<b>{html.escape(filename)}</b> could not be read as a CSV file."])
     df.columns = [str(c).strip() for c in df.columns]
+    # remembered for reproduce.py
+    df.attrs["csv"] = {"path": filename, "sep": sep, "decimal": decimal, "encoding": encoding}
     return df
 
 
@@ -281,6 +293,41 @@ def ask_for_csv(kind: str) -> tuple[pd.DataFrame, str]:
         show_problems(e.problems)
     say(f"{kind.capitalize()} file read: {html.escape(filename)} ({len(df)} rows)")
     return df, filename
+
+
+def example_model(label: str) -> str:
+    """The model to use with the example data: ``label`` if the data fits it, else Destrieux thickness."""
+    if label in EXAMPLE_MODELS:
+        return label
+    say(f"The example data has no {html.escape(label.split(',')[0].lower())}, "
+        f"so we use the <b>{EXAMPLE_MODELS[0]}</b> model.", ok=False)
+    return EXAMPLE_MODELS[0]
+
+
+def example_data(code_url: str) -> tuple[tuple[pd.DataFrame, str], tuple[pd.DataFrame, str]]:
+    """Download the example adaptation and test files from the GitHub repository.
+
+    Parameters
+    ----------
+    code_url : str
+        Raw GitHub URL of this folder (``RAW`` in the notebook); the data sit in
+        ``data/pcnportal/`` of the same branch.
+
+    Returns
+    -------
+    tuple
+        ``(adaptation table, file name), (test table, file name)``.
+    """
+    base = code_url.split("notebooks/")[0] + "data/pcnportal/"
+    out = []
+    for name in EXAMPLE_FILES:
+        r = requests.get(base + name, timeout=60)
+        r.raise_for_status()
+        df = read_csv_bytes(r.content, name)
+        df.attrs["csv"]["path"] = base + name  # reproduce.py can read it straight from GitHub
+        out.append((df, name))
+    say(f"Example data loaded: {len(out[0][0])} adaptation and {len(out[1][0])} test people from ICBM")
+    return out[0], out[1]
 
 
 def _rows(idx: pd.Index | np.ndarray, limit: int = 5) -> str:
@@ -340,6 +387,9 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
     notes: list[str] = []
     files = {"adaptation": adapt_df.copy(), "test": test_df.copy()}
     fname = dict(zip(files, names))
+    recipe = {kind: dict(src.attrs.get("csv") or {"path": fname[kind], "sep": ",", "decimal": ".",
+                                                   "encoding": "utf-8-sig"})
+              for kind, src in (("adaptation", adapt_df), ("test", test_df))}
 
     for kind, df in files.items():
         f = f"Your {kind} file (<b>{html.escape(fname[kind])}</b>)"
@@ -390,6 +440,7 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
                 notes.append(f"The {kind} file has repeated subject IDs: {_names(dup)}.")
         if renames:
             notes.append(f"In the {kind} file we renamed {_names(list(renames))} to match the model.")
+        recipe[kind].update(renames=renames, id_column=sid)
         files[kind] = df
 
     adapt, test = files["adaptation"], files["test"]
@@ -450,12 +501,15 @@ def prepare_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
 
     keep = ["sub_id"] + covariates + batch_effects + regions
     return Prepared(adapt[keep].reset_index(drop=True), test[keep].reset_index(drop=True),
-                    regions, covariates, batch_effects, notes)
+                    regions, covariates, batch_effects, notes, recipe)
 
 
 def check_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
-               names: tuple[str, str] = ("adaptation", "test")) -> Prepared:
-    """Run ``prepare_data``; in a notebook, show problems and stop on failure."""
+               names: tuple[str, str] = ("adaptation", "test"), example: bool = False) -> Prepared:
+    """Run ``prepare_data``; in a notebook, show problems and stop on failure.
+
+    With ``example=True`` the dashboard says that this is example data.
+    """
     try:
         prep = prepare_data(adapt_df, test_df, info, names)
     except DataProblem as e:
@@ -464,6 +518,8 @@ def check_data(adapt_df: pd.DataFrame, test_df: pd.DataFrame, info: ModelInfo,
         f"{len(prep.regions)} of {len(info.regions)} regions")
     for n in prep.notes:
         say(n, ok=False)
+    if example:
+        prep.notes.insert(0, EXAMPLE_NOTE)
     return prep
 
 
@@ -532,6 +588,7 @@ def transfer(info: ModelInfo, prep: Prepared, out_dir: str = "results", png_plot
             stack.enter_context(p)
         new_model = model.transfer_predict(adapt, test, save_dir=out_dir, reestimate_batch_effects=reestimate)
     bar.finish()
+    prep.recipe.update(png_plots=png_plots, reestimate=reestimate)
     say(f"Transfer done for {len(prep.regions)} regions")
     return new_model, adapt, test
 
@@ -655,6 +712,8 @@ results/                  All results for the test (_test) and adaptation (_adap
                           Z-scores, centiles and log-probabilities.
 model/                    The transferred model.
 plots/                    PNG centile and Q-Q plots (only if you ticked that box).
+reproduce.py              Runs the same analysis again with PCNtoolkit, without Colab.
+                          Share it with your paper so others can repeat it.
 
 Sex kept the pretrained model's estimates; site was learned from your adaptation people.
 
@@ -670,9 +729,125 @@ Please cite: {citation}
 """
 
 
+REPRODUCE = '''"""Repeat the normative model transfer made with PCNportal on Colab ($today).
+
+Pretrained model:  $name, version $version
+PCNtoolkit:        $ptk
+Adaptation file:   $adapt_path ($n_adapt people)
+Test file:         $test_path ($n_test people)
+
+Install:  pip install "$pip_spec" requests
+Run:      python reproduce.py   (with the two CSV files next to this script)
+Result:   reproduced/results/Z_test.csv, the same Z-scores as results/Z_test.csv
+"""
+
+import io
+import zipfile
+
+import pandas as pd
+import requests
+
+import pcntoolkit.normative_model as nm
+from pcntoolkit import NormativeModel, NormData
+
+# 1. Download the pretrained model (this exact version) from the Normative Model Hub
+MODEL_URL = "$model_url"
+r = requests.get(MODEL_URL, auth=("$token", ""), timeout=600)
+r.raise_for_status()
+zipfile.ZipFile(io.BytesIO(r.content)).extractall("pretrained")
+model = NormativeModel.load("pretrained")
+
+# 2. Read and clean the data, the same way PCNportal did
+COVARIATES = $covariates
+BATCH_EFFECTS = $batch_effects
+REGIONS = $regions  # $n_regions regions in the model and in both files
+SEX = {"0": "F", "0.0": "F", "f": "F", "female": "F", "woman": "F", "w": "F",
+       "1": "M", "1.0": "M", "m": "M", "male": "M", "man": "M"}
+
+
+def load(path, sep, decimal, encoding, renames, id_column):
+    df = pd.read_csv(path, sep=sep, decimal=decimal, encoding=encoding)
+    df.columns = [str(c).strip() for c in df.columns]
+    df = df.rename(columns=renames)  # match the model's column names
+    df["sub_id"] = df[id_column].astype(str) if id_column else [f"row{i + 2}" for i in range(len(df))]
+    df[COVARIATES + REGIONS] = df[COVARIATES + REGIONS].apply(pd.to_numeric)
+    for be in BATCH_EFFECTS:
+        df[be] = df[be].astype(str).str.strip()
+    if "sex" in BATCH_EFFECTS:
+        df["sex"] = df["sex"].str.lower().map(SEX)  # 0/1 -> F/M, as in the model
+    return df[["sub_id"] + COVARIATES + BATCH_EFFECTS + REGIONS]
+
+
+def norm_data(name, df):
+    return NormData.from_dataframe(name, df, covariates=COVARIATES, batch_effects=BATCH_EFFECTS,
+                                   response_vars=REGIONS, subject_ids="sub_id")
+
+
+adapt = load($adapt_args)
+test = load($test_args)
+
+# 3. Transfer: $reestimate_text
+$plots_lines
+new_model = model.transfer_predict(norm_data("adapt", adapt), norm_data("test", test),
+                                   save_dir="reproduced", reestimate_batch_effects=$reestimate)
+
+# 4. Z-scores
+print("Done. Z-scores: reproduced/results/Z_test.csv")
+'''
+
+
+def _ptk_pip_spec() -> tuple[str, str]:
+    """The installed PCNtoolkit as (readable text, pip requirement), with the git commit if any."""
+    from importlib.metadata import distribution
+
+    v = version("pcntoolkit")
+    try:
+        url = json.loads(distribution("pcntoolkit").read_text("direct_url.json") or "{}")
+        commit = url["vcs_info"]["commit_id"]
+        return f"{v} (commit {commit[:8]})", f"pcntoolkit @ git+{url['url']}@{commit}"
+    except (KeyError, TypeError, ValueError):
+        return v, f"pcntoolkit=={v}"
+
+
+def write_reproduce(prep: Prepared, info: ModelInfo, path: str) -> None:
+    """Write a standalone PCNtoolkit script that repeats this transfer."""
+    from pprint import pformat
+    from string import Template
+
+    def args(kind: str) -> str:
+        r = prep.recipe[kind]
+        return (",\n" + " " * 4).join([""] + [f"{k}={r[k]!r}" for k in
+                                               ("path", "sep", "decimal", "encoding", "id_column", "renames")])[1:] + ",\n"
+
+    def short(kind: str) -> str:
+        p = prep.recipe[kind]["path"]
+        return p.rsplit("/", 1)[-1]
+
+    reest = prep.recipe.get("reestimate", [be for be in prep.batch_effects if be != "sex"])
+    kept = [be for be in prep.batch_effects if be not in reest]
+    text = " and ".join(reest) + " learned from the adaptation people" if reest else "nothing re-estimated"
+    if kept:
+        text += "; " + " and ".join(kept) + (" keeps" if len(kept) == 1 else " keep") + " the pretrained estimates"
+    plots = ("" if prep.recipe.get("png_plots") else
+             "# Skip the PNG plots (slow); delete the next line to get them\n"
+             "nm.plot_qq = nm.plot_centiles = lambda *a, **k: None")
+    ptk, pip_spec = _ptk_pip_spec()
+    script = Template(REPRODUCE).substitute(
+        today=date.today().isoformat(), name=info.name, version=info.version, ptk=ptk, pip_spec=pip_spec,
+        adapt_path=short("adaptation"), test_path=short("test"), n_adapt=len(prep.adapt), n_test=len(prep.test),
+        model_url=f"{SURFDRIVE}{MODELS[info.label]}/{info.version}/{info.name}.zip", token=SHARE_TOKEN,
+        covariates=repr(prep.covariates), batch_effects=repr(prep.batch_effects),
+        regions=pformat(prep.regions, width=100, compact=True).replace("\n", "\n" + " " * 10),
+        n_regions=len(prep.regions), adapt_args=args("adaptation"), test_args=args("test"),
+        reestimate_text=text, plots_lines=plots, reestimate=repr(reest),
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(script)
+
+
 def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: str = "results",
                  zip_name: str | None = None) -> str:
-    """Write the dashboard and README, zip everything and return the zip path."""
+    """Write the dashboard, README and reproduce.py, zip everything and return the zip path."""
     # Measure and date in the name, e.g. normative_results_thickness_2026-12-10.zip
     measure = re.search(r"meas-([A-Za-z0-9]+)", info.name)
     zip_name = zip_name or f"normative_results_{measure.group(1) if measure else 'model'}_{date.today().isoformat()}.zip"
@@ -681,6 +856,7 @@ def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: s
         f.write(README.format(name=info.name, version=info.version, today=date.today().isoformat(),
                               ptk=version("pcntoolkit"), n_adapt=len(prep.adapt), n_test=len(prep.test),
                               n_regions=len(prep.regions), url=SHARE_URL, citation=CITATION))
+    write_reproduce(prep, info, os.path.join(out_dir, "reproduce.py"))
     with zipfile.ZipFile(zip_name, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for root, _, names in os.walk(out_dir):
             for n in sorted(names):
