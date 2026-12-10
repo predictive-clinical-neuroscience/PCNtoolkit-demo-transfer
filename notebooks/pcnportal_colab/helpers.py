@@ -501,6 +501,8 @@ def transfer(info: ModelInfo, prep: Prepared, out_dir: str = "results", png_plot
     """
     import pcntoolkit.normative_model as nm_module
     from pcntoolkit import NormativeModel
+    from pcntoolkit.util.output import Output
+    from progress import Bar
 
     quiet()
     if os.path.exists(out_dir):
@@ -508,13 +510,28 @@ def transfer(info: ModelInfo, prep: Prepared, out_dir: str = "results", png_plot
     adapt, test = _norm_data(prep.adapt, "adapt", prep), _norm_data(prep.test, "test", prep)
     model = NormativeModel.load(info.path)
     reestimate = [be for be in prep.batch_effects if be != "sex"]
+
+    # PCNtoolkit announces each region at each stage (about 9 per region); count those for the bar
+    bar = Bar("Transferring the model")
+    total, ticks = 9 * len(prep.regions) * (2 if png_plots else 1), 0
+
+    def count(message: str, *args: Any, **kwargs: Any) -> None:
+        nonlocal ticks
+        if "model_name" in kwargs:
+            ticks += 1
+            frac = min(ticks / total, 0.99)
+            bar.update(frac, bar.time_left(frac))
+
+    patches = [mock.patch.object(Output, "print", count)]
     # transfer() always saves plots; skip them unless asked (150 regions take minutes)
-    patches = [] if png_plots else [mock.patch.object(nm_module, "plot_qq", lambda *a, **k: None),
-                                    mock.patch.object(nm_module, "plot_centiles", lambda *a, **k: None)]
+    if not png_plots:
+        patches += [mock.patch.object(nm_module, "plot_qq", lambda *a, **k: None),
+                    mock.patch.object(nm_module, "plot_centiles", lambda *a, **k: None)]
     with contextlib.ExitStack() as stack:
         for p in patches:
             stack.enter_context(p)
         new_model = model.transfer_predict(adapt, test, save_dir=out_dir, reestimate_batch_effects=reestimate)
+    bar.finish()
     say(f"Transfer done for {len(prep.regions)} regions")
     return new_model, adapt, test
 
