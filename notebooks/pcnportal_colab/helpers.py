@@ -673,8 +673,9 @@ Please cite: {citation}
 def save_results(model, adapt, test, prep: Prepared, info: ModelInfo, out_dir: str = "results",
                  zip_name: str | None = None) -> str:
     """Write the dashboard and README, zip everything and return the zip path."""
-    # Model and date in the name, so runs with different models don't overwrite each other
-    zip_name = zip_name or f"normative_results_{info.name}_{date.today().isoformat()}.zip"
+    # Measure and date in the name, e.g. normative_results_thickness_2026-12-10.zip
+    measure = re.search(r"meas-([A-Za-z0-9]+)", info.name)
+    zip_name = zip_name or f"normative_results_{measure.group(1) if measure else 'model'}_{date.today().isoformat()}.zip"
     write_dashboard(dashboard_data(model, adapt, test, prep, info), os.path.join(out_dir, "dashboard.html"))
     with open(os.path.join(out_dir, "README.txt"), "w", encoding="utf-8") as f:
         f.write(README.format(name=info.name, version=info.version, today=date.today().isoformat(),
